@@ -25,7 +25,7 @@ God Mode is a small core (this setup, the router, the rules) plus optional **cat
 | 9 | **Content & Hooks** (`gm-content`) | 30 KB | Write scroll-stopping hooks, titles and 3-column scripts for reels and shorts, then turn the approved script into a polished motion video with sound effects on the beat. Handles Arabic and other right-to-left text. | "write 5 hooks and a 20-second reel script for my app" · "animate this approved script as a 9:16 reel" | Optional: earshot for sound effects (Python, CPU only); a video renderer such as HyperFrames or Remotion. |
 | 10 | **Business** (`gm-business`) | 3.3 KB | Read a contract, offer or scope document before you sign: every obligation with its date, the risky clauses ranked, the questions to ask and the wording to request. | "review this contract before I sign (paste it)" | — |
 
-Core (always installed): 42 KB. OpenWolf: ≈3 MB (npm), pinned to 2.5.3.
+Core (always installed): 43 KB. OpenWolf: ≈3 MB (npm), pinned to 2.5.3.
 <!-- CATALOG:END -->
 
 ## Smart install (never duplicate a skill)

@@ -15,10 +15,19 @@ if (-not (Get-Command claude -ErrorAction SilentlyContinue)) { throw 'Claude Cod
 
 Write-Host '==> Adding the God Mode marketplace' -ForegroundColor Cyan
 claude plugin marketplace add $Source *> $null
-if ($LASTEXITCODE -ne 0) { claude plugin marketplace update god-mode *> $null }
+claude plugin marketplace update god-mode *> $null
 Write-Host '==> Installing the core (router, rules, setup)' -ForegroundColor Cyan
 claude plugin install god-mode@god-mode
 if ($LASTEXITCODE -ne 0) { throw 'Installing the core failed.' }
+# Already had God Mode? Bring the core and every installed category to the latest version.
+$RegDir = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+$Reg = Join-Path $RegDir 'plugins/installed_plugins.json'
+if (Test-Path $Reg) {
+  [regex]::Matches((Get-Content $Reg -Raw), '"([a-z0-9-]+@god-mode)"') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique | ForEach-Object {
+    claude plugin update $_ *> $null
+    if ($LASTEXITCODE -eq 0) { Write-Host "    latest version: $($_ -replace '@.*')" } else { Write-Host "    could not update: $_" -ForegroundColor DarkYellow }
+  }
+}
 
 $tsvText = if ($Raw -match '^https?://') { (Invoke-WebRequest -UseBasicParsing "$Raw/catalog.generated.tsv").Content } else { Get-Content (Join-Path $Raw 'catalog.generated.tsv') -Raw -Encoding UTF8 }
 if ($tsvText -is [byte[]]) { $tsvText = [Text.Encoding]::UTF8.GetString($tsvText) }
@@ -31,6 +40,7 @@ $Cfg = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $
 $Scan = @($env:GM_SOURCE, (Join-Path $Cfg 'plugins/marketplaces/god-mode')) | Where-Object { $_ } |
   ForEach-Object { Join-Path $_ 'plugins/god-mode/skills/setup/scan.js' } | Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not (Get-Command node -ErrorAction SilentlyContinue)) { $Scan = $null }
+if ($Scan) { node $Scan update *> $null }
 
 if ($All) { $Chosen = @($Cats.id) }
 elseif ($Categories) {

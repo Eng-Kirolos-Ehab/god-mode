@@ -5,6 +5,7 @@
 //   node scan.js plan <ids...|--all>      what "apply" would do, without changing anything
 //   node scan.js apply <ids...|--all>     install the chosen categories in one go, skipping what you already have
 //   node scan.js update                   refresh the copies God Mode made (never touches files you edited)
+//   node scan.js upgrade                  update the installed God Mode plugins and copies to the latest version
 //   node scan.js dedupe [--yes]           list God Mode copies that something else now provides; --yes removes them
 //
 // Options: --json  --source <repo folder>  --config <claude folder>  --project <folder>  --copy-only  --openwolf auto|off
@@ -241,6 +242,14 @@ function dedupe(o = {}) {
   return out;
 }
 
+/** Bring the God Mode plugins already on this computer (core and categories) to the latest published version. */
+function upgradePlugins(o = {}) {
+  const reg = readJson(path.join(configDir(o), 'plugins', 'installed_plugins.json'));
+  const ids = Object.keys((reg && reg.plugins) || {}).filter((id) => id.endsWith(`@${MARKET}`));
+  const run = o.run || ((args) => spawnSync('claude', args, { stdio: 'pipe', shell: process.platform === 'win32' }).status === 0);
+  return ids.map((id) => ({ id, ok: run(['plugin', 'update', id]) }));
+}
+
 // ---------- text ----------
 const color = process.stdout.isTTY && !process.env.NO_COLOR;
 const dot = (have) => (color ? (have ? '\x1b[32m●\x1b[0m' : '\x1b[31m●\x1b[0m') : have ? '🟢' : '🔴');
@@ -286,6 +295,13 @@ function main(argv) {
     else ids.push(...a.split(',').filter(Boolean));
   }
   const print = (data, text) => console.log(o.json ? JSON.stringify(data, null, 2) : text);
+  if (cmd === 'upgrade') {
+    spawnSync('claude', ['plugin', 'marketplace', 'update', MARKET], { stdio: 'pipe', shell: process.platform === 'win32' });
+    const plugins = upgradePlugins(o);
+    const cat = loadCatalog(o);
+    const copies = cat ? update(cat, o) : [];
+    return print({ plugins, copies }, [...plugins.map((x) => `- ${x.id}: ${x.ok ? 'up to date' : 'update failed'}`), ...copies.map((x) => `- ${x.rel}: ${x.state}`)].join('\n') || 'God Mode is not installed.');
+  }
   if (cmd === 'dedupe') { const r = dedupe(o); return print(r, r.map((x) => `- ${x.rel}: ${x.state} (also in ${x.alsoIn.join(', ')})`).join('\n') || 'No duplicates among God Mode copies.'); }
   const catalog = loadCatalog(o);
   if (!catalog) throw new Error(`God Mode catalog not found. Run: claude plugin marketplace add Eng-Kirolos-Ehab/god-mode`);
@@ -300,7 +316,7 @@ function main(argv) {
   if (results.some((r) => r.failed.length)) process.exitCode = 1;
 }
 
-module.exports = { inventory, loadCatalog, sourceDir, plan, apply, update, dedupe, formatList, formatPlan, formatResults, dot, readMark, configDir };
+module.exports = { upgradePlugins, inventory, loadCatalog, sourceDir, plan, apply, update, dedupe, formatList, formatPlan, formatResults, dot, readMark, configDir };
 
 if (require.main === module) {
   try { main(process.argv.slice(2)); } catch (e) { console.error(`Error: ${e.message}`); process.exit(1); }

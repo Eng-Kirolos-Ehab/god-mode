@@ -93,7 +93,7 @@ Then restart Claude Code. **In your first session, God Mode asks which categorie
 ### Categories
 
 <!-- CATEGORIES:START -->
-The core (42 KB) is always installed. Everything else is optional:
+The core (43 KB) is always installed. Everything else is optional:
 
 | # | Category | Plugin id | Size | What it does for you |
 |---|---|---|---|---|
@@ -311,7 +311,7 @@ mindmap
 
 
 <details open>
-<summary><b>🧭 Core (always installed) · 42 KB</b></summary>
+<summary><b>🧭 Core (always installed) · 43 KB</b></summary>
 
 | Name | Type | Say something like | You get | It asks you for |
 |---|---|---|---|---|

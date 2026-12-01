@@ -2,8 +2,8 @@
   "version": "2.3.0",
   "marketplace": "god-mode",
   "core": {
-    "bytes": 43319,
-    "size": "42 KB"
+    "bytes": 44469,
+    "size": "43 KB"
   },
   "openwolf": {
     "package": "openwolf",

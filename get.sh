@@ -25,9 +25,17 @@ done
 command -v claude >/dev/null 2>&1 || { echo "Claude Code CLI not found. Install it first: https://claude.com/claude-code" >&2; exit 1; }
 
 echo "==> Adding the God Mode marketplace"
-claude plugin marketplace add "$SOURCE" >/dev/null 2>&1 || claude plugin marketplace update god-mode >/dev/null 2>&1 || true
+claude plugin marketplace add "$SOURCE" >/dev/null 2>&1 || true
+claude plugin marketplace update god-mode >/dev/null 2>&1 || true
 echo "==> Installing the core (router, rules, setup)"
 claude plugin install god-mode@god-mode
+# Already had God Mode? Bring the core and every installed category to the latest version.
+REG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json"
+if [ -f "$REG" ]; then
+  for id in $( (grep -o '"[a-z0-9-]*@god-mode"' "$REG" || true) | tr -d '"' | sort -u); do
+    claude plugin update "$id" >/dev/null 2>&1 && echo "    latest version: ${id%@*}" || echo "    could not update: $id" >&2
+  done
+fi
 
 TSV="$(curl -fsSL "$RAW/catalog.generated.tsv")"
 IFS=$'\t' read -r _ VERSION CORE_BYTES CORE_SIZE OW_VER <<< "$(printf '%s\n' "$TSV" | head -n 1)"
@@ -45,6 +53,8 @@ if command -v node >/dev/null 2>&1; then
     if [ -z "$SCAN" ] && [ -f "$d/plugins/god-mode/skills/setup/scan.js" ]; then SCAN="$d/plugins/god-mode/skills/setup/scan.js"; fi
   done
 fi
+
+[ -n "$SCAN" ] && node "$SCAN" update >/dev/null 2>&1 || true
 
 CHOSEN=()
 if [ $ALL -eq 1 ]; then

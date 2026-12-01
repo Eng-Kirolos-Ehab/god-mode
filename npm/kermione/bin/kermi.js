@@ -152,15 +152,20 @@ async function main() {
   }
 
   console.log(cyan('==> Adding the God Mode marketplace'));
-  if (!run('claude', ['plugin', 'marketplace', 'add', SOURCE], { quiet: true })) {
-    run('claude', ['plugin', 'marketplace', 'update', MARKET], { quiet: true });
-  }
+  run('claude', ['plugin', 'marketplace', 'add', SOURCE], { quiet: true });
+  run('claude', ['plugin', 'marketplace', 'update', MARKET], { quiet: true }); // an older copy is refreshed first
   console.log(cyan('==> Installing the core (router, rules, setup)'));
   if (!run('claude', ['plugin', 'install', `god-mode@${MARKET}`])) { console.error(red('Installing the core failed.')); process.exit(1); }
+
+  // people who already have God Mode get the latest core and categories on every run
+  const upgraded = scan.upgradePlugins({ run: (args) => run('claude', args, { quiet: true }) });
+  const failed = upgraded.filter((x) => !x.ok).map((x) => x.id);
+  if (upgraded.length) console.log(failed.length ? red(`Could not update: ${failed.join(', ')}`) : dim(`Updated to the latest version: ${upgraded.map((x) => x.id.split('@')[0]).join(', ')}`));
 
   // the marketplace copy on disk has the files; the download is a fallback for the list only
   const cat = scan.loadCatalog({ source: fs.existsSync(RAW) ? RAW : undefined }) || (await loadCatalog());
   const cats = cat.categories;
+  if (scan.sourceDir()) scan.update(cat); // refresh the skills God Mode copied earlier (files you edited are kept)
   const planned = scan.plan(cat, scan.inventory(), []);
 
   if (opt.scan) { console.log(scan.formatList(planned)); return; }
