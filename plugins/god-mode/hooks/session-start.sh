@@ -28,10 +28,11 @@ if [ -n "$NEW_VER" ] && [ -f "$NOTES" ] && [ "$NEW_VER" != "$OLD_VER" ]; then
     echo "[God Mode] Updated from ${OLD_VER:-an older version} to $NEW_VER. What's new:"
     sed -n '3,$p' "$NOTES" | tr -d '\r'
     if [ -n "$ADD" ]; then
-      echo "New categories the user doesn't have yet:$ADD. In your first reply, tell the user in 2-3 short lines (their language) what's new, then ask with AskUserQuestion (multiSelect, one option per new category with its description and size from the god-mode:setup catalog, plus 'Not now') which to add. Install each pick with: claude plugin install <id>@god-mode."
+      echo "New categories the user doesn't have yet:$ADD. In your first reply, tell the user in 2-3 short lines (their language) what's new, then run: node \"$ROOT/skills/setup/scan.js\" list$ADD (green = the user has that item, red = missing) and ask with AskUserQuestion (multiSelect, one option per new category, its items with the dots in the description, plus 'Not now') which to add. Install all picks in one command, which skips what they already have: node \"$ROOT/skills/setup/scan.js\" apply <ids>."
     else
       echo "In your first reply, tell the user in 2-3 short lines (their language) what's new."
     fi
+    if grep -q '"copied"' "$MARK" 2>/dev/null; then echo "Also refresh God Mode's copied skills: node \"$ROOT/skills/setup/scan.js\" update"; fi
     echo "Then set \"version\" to \"$NEW_VER\" in $MARK (keep its other keys), even if they pick nothing, so this note is shown only once. If the user's first message is urgent, answer it first."
   fi
 fi

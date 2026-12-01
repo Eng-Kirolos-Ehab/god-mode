@@ -40,6 +40,10 @@ install_dir() {
   return 0
 }
 
+# Smart install: with Node (and without --force), scan.js shows what you already have and adds only what is missing.
+SCAN=""
+[ $FORCE -eq 0 ] && command -v node >/dev/null 2>&1 && [ -f "$SRC/plugins/god-mode/skills/setup/scan.js" ] && SCAN="$SRC/plugins/god-mode/skills/setup/scan.js"
+
 # ---- choose ----
 CHOSEN=()
 if [ $ALL -eq 1 ]; then
@@ -54,10 +58,14 @@ else
   echo
   echo "God Mode $VERSION - pick the categories you want (core $CORE_SIZE is always installed)"
   echo
+  if [ -n "$SCAN" ]; then
+    node "$SCAN" list --source "$SRC"
+  else
   for ((i=0; i<N; i++)); do
     printf "  [%d] %s  (%s)\n      %s\n" $((i+1)) "${NAMES[$i]}" "${SIZES[$i]}" "${DESCS[$i]}"
     [ -n "${EXTRAS[$i]}" ] && printf "      + %s\n" "${EXTRAS[$i]}"
   done
+  fi
   echo
   read -r -p "Type numbers separated by spaces or commas (e.g. 1 3 5), 'all', or press Enter for none: " ANS || ANS=""
   if [ "$ANS" = "all" ]; then
@@ -77,14 +85,21 @@ echo "Installing core + ${#CHOSEN[@]} categories ($((TOTAL / 1024)) KB) into $DS
 # ---- install ----
 mkdir -p "$DST/skills" "$DST/agents"
 install_dir "$SRC/plugins/god-mode"   # core: skills/god-mode, skills/setup
-for i in "${CHOSEN[@]:-}"; do [ -n "$i" ] || continue; echo "- ${NAMES[$i]}"; install_dir "$SRC/plugins/${IDS[$i]}"; done
+if [ -z "$SCAN" ]; then
+  for i in "${CHOSEN[@]:-}"; do [ -n "$i" ] || continue; echo "- ${NAMES[$i]}"; install_dir "$SRC/plugins/${IDS[$i]}"; done
+fi
 
 # ---- remember the choice (also stops the first-run prompt) ----
 mkdir -p "$DST/god-mode"
 LIST=""; for i in "${CHOSEN[@]:-}"; do [ -n "$i" ] && LIST="$LIST\"${IDS[$i]}\","; done
 OWMODE=auto; [ $OPENWOLF -eq 0 ] && OWMODE=off
+PICKED=(); for i in "${CHOSEN[@]:-}"; do [ -n "$i" ] && PICKED+=("${IDS[$i]}"); done
+if [ -n "$SCAN" ] && [ ${#PICKED[@]} -gt 0 ]; then
+  node "$SCAN" apply "${PICKED[@]}" --copy-only --source "$SRC" --via manual --openwolf "$OWMODE"
+else
 printf '{"version": "%s", "categories": [%s], "openwolf": "%s", "updated": "%s", "install": "manual"}\n' \
   "$VERSION" "${LIST%,}" "$OWMODE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DST/god-mode/setup.json"
+fi
 
 # ---- OpenWolf (automatic) ----
 if [ $OPENWOLF -eq 1 ]; then

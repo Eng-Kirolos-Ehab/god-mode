@@ -26,6 +26,12 @@ $lines = $tsvText -split "`n" | Where-Object { $_.Trim() }
 $meta = $lines[0] -split "`t"; $Version = $meta[1]; $CoreSize = $meta[3]; $OwVer = $meta[4].Trim()
 $Cats = $lines | Select-Object -Skip 1 | ForEach-Object { $f = $_.TrimEnd("`r") -split "`t"; [pscustomobject]@{ id = $f[0]; name = $f[1]; size = $f[2]; desc = $f[4]; extras = if ($f.Count -gt 5) { $f[5] } else { '' } } }
 
+# Smart install: with Node, scan.js shows what this computer already has and adds only what is missing.
+$Cfg = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
+$Scan = @($env:GM_SOURCE, (Join-Path $Cfg 'plugins/marketplaces/god-mode')) | Where-Object { $_ } |
+  ForEach-Object { Join-Path $_ 'plugins/god-mode/skills/setup/scan.js' } | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { $Scan = $null }
+
 if ($All) { $Chosen = @($Cats.id) }
 elseif ($Categories) {
   $Chosen = @($Categories | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -36,10 +42,13 @@ else {
   Write-Host ''
   Write-Host "God Mode $Version - pick the categories you want (core $CoreSize is installed)" -ForegroundColor Cyan
   Write-Host ''
+  if ($Scan) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; node $Scan list }
+  else {
   for ($i = 0; $i -lt $Cats.Count; $i++) {
     Write-Host ("  [{0}] {1}  ({2})" -f ($i + 1), $Cats[$i].name, $Cats[$i].size) -ForegroundColor Yellow
     Write-Host ("      {0}" -f $Cats[$i].desc)
     if ($Cats[$i].extras.Trim()) { Write-Host ("      + {0}" -f $Cats[$i].extras.Trim()) -ForegroundColor DarkGray }
+  }
   }
   Write-Host ''
   $ans = Read-Host "Numbers separated by spaces (e.g. 1 3 5), 'all', or Enter for none"
@@ -51,17 +60,27 @@ else {
   }
 }
 
-foreach ($id in $Chosen) {
-  Write-Host "==> Installing $id" -ForegroundColor Cyan
-  claude plugin install "$id@god-mode"
+$SmartDone = $false
+if ($Scan -and @($Chosen).Count) {
+  Write-Host '==> Installing your picks (only what is missing)' -ForegroundColor Cyan
+  node $Scan apply @Chosen --openwolf $(if ($NoOpenWolf) { 'off' } else { 'auto' }) --via get.ps1
+  $SmartDone = $true
+}
+else {
+  foreach ($id in $Chosen) {
+    Write-Host "==> Installing $id" -ForegroundColor Cyan
+    claude plugin install "$id@god-mode"
+  }
 }
 
 $Cfg = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
 New-Item -ItemType Directory -Force (Join-Path $Cfg 'god-mode') | Out-Null
 $markFile = Join-Path $Cfg 'god-mode/setup.json'
+if (-not $SmartDone) {
 $prev = @(); if (Test-Path $markFile) { try { $prev = @((Get-Content $markFile -Raw | ConvertFrom-Json).categories) } catch { } }
 [ordered]@{ version = $Version; categories = @(@($prev) + @($Chosen) | Where-Object { $_ } | Select-Object -Unique); openwolf = $(if ($NoOpenWolf) { 'off' } else { 'auto' }); updated = (Get-Date).ToString('s'); install = 'get.ps1' } |
   ConvertTo-Json | Set-Content (Join-Path $Cfg 'god-mode/setup.json') -Encoding UTF8
+}
 
 if (-not $NoOpenWolf) {
   $proj = (Get-Location).Path

@@ -4,7 +4,7 @@
 
 **One entry point for Claude Code. God Mode reads your request, loads the one skill or agent that fits, and works under a fixed set of safety and token-saving rules.**
 
-![version](https://img.shields.io/badge/version-2.1.0-5b3ff0)
+![version](https://img.shields.io/badge/version-2.3.0-5b3ff0)
 ![skills](https://img.shields.io/badge/skills-7_+_router_+_setup-2c3e50)
 ![agents](https://img.shields.io/badge/agents-9-2c3e50)
 [![npm](https://img.shields.io/npm/v/kermione?label=npx%20kermione)](https://www.npmjs.com/package/kermione)
@@ -32,6 +32,14 @@ Claude Code gets harder to steer as you add skills: several match the same reque
 **What you need:** Claude Code, plus Node 18+ for the one-command install. It needs no API keys, no accounts and no paid services.
 
 ---
+
+## 🟢🔴 Smart install: no duplicates
+
+Before installing, God Mode looks at what your computer already has. Each category lists its items with a dot: 🟢 you have it, 🔴 it is missing. Pick any number of categories; they install in one pass, and only the missing items are added. Your own skills are never overwritten.
+
+```bash
+npx kermione@godmode --scan   # only show the green / red list
+```
 
 ## 🚀 Install (one command)
 
@@ -85,7 +93,7 @@ Then restart Claude Code. **In your first session, God Mode asks which categorie
 ### Categories
 
 <!-- CATEGORIES:START -->
-The core (25 KB) is always installed. Everything else is optional:
+The core (42 KB) is always installed. Everything else is optional:
 
 | # | Category | Plugin id | Size | What it does for you |
 |---|---|---|---|---|
@@ -303,7 +311,7 @@ mindmap
 
 
 <details open>
-<summary><b>🧭 Core (always installed) · 25 KB</b></summary>
+<summary><b>🧭 Core (always installed) · 42 KB</b></summary>
 
 | Name | Type | Say something like | You get | It asks you for |
 |---|---|---|---|---|

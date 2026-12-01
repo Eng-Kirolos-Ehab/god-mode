@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.3.0
+- **Smart install.** God Mode checks what the computer already has (your skills and agents, claude.ai synced skills, the project's `.claude/`, every enabled plugin) and adds only what is missing. A category is installed as a whole plugin when everything is missing; when some items are already there, only the missing ones are copied; your files are never overwritten.
+- **Green and red dots.** The picker (`npx kermione@godmode`, the one-line and manual installers, and `/god-mode:setup`) lists the items under each category: green = you have it, red = missing.
+- **One pass.** Every category you pick is installed in a single run. `--scan` only shows the list.
+- New `scan.js` (in the setup skill, also shipped in the npm package): `list`, `plan`, `apply`, `update` (refreshes the copies God Mode made, keeps the ones you edited) and `dedupe`.
+
 ## 2.2.0
 - **What's new note.** After you update God Mode, your next session tells you once what changed and offers the new categories (multi-select, "Not now" allowed). It installs nothing without your pick. The note is driven by `whats-new.txt`, which `tools/build_catalog.py` generates from `categories.json` (`whats_new`, `new_in`).
 - **New category: Content & Hooks (`gm-content`).**

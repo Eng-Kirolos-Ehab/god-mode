@@ -37,6 +37,15 @@ while IFS=$'\t' read -r id name size _bytes desc extras; do
 done <<< "$(printf '%s\n' "$TSV" | tail -n +2)"
 N=${#IDS[@]}
 
+# Smart install: with Node, scan.js shows what this computer already has and adds only what is missing.
+CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+SCAN=""
+if command -v node >/dev/null 2>&1; then
+  for d in "$SOURCE" "$CFG/plugins/marketplaces/god-mode"; do
+    if [ -z "$SCAN" ] && [ -f "$d/plugins/god-mode/skills/setup/scan.js" ]; then SCAN="$d/plugins/god-mode/skills/setup/scan.js"; fi
+  done
+fi
+
 CHOSEN=()
 if [ $ALL -eq 1 ]; then
   for ((i=0; i<N; i++)); do CHOSEN+=("${IDS[$i]}"); done
@@ -50,10 +59,14 @@ else
   echo
   echo "God Mode $VERSION - pick the categories you want (core $CORE_SIZE is installed)"
   echo
+  if [ -n "$SCAN" ]; then
+    node "$SCAN" list
+  else
   for ((i=0; i<N; i++)); do
     printf "  [%d] %s  (%s)\n      %s\n" $((i+1)) "${NAMES[$i]}" "${SIZES[$i]}" "${DESCS[$i]}"
     [ -n "${EXTRAS[$i]}" ] && printf "      + %s\n" "${EXTRAS[$i]}"
   done
+  fi
   echo
   ANS=""
   if [ -r /dev/tty ]; then
@@ -69,13 +82,19 @@ else
   fi
 fi
 
-for id in "${CHOSEN[@]:-}"; do
-  [ -n "$id" ] || continue
-  echo "==> Installing $id"
-  claude plugin install "$id@god-mode"
-done
+OWMODE=auto; [ $OPENWOLF -eq 0 ] && OWMODE=off
+if [ -n "$SCAN" ] && [ ${#CHOSEN[@]} -gt 0 ]; then
+  echo "==> Installing your picks (only what is missing)"
+  node "$SCAN" apply "${CHOSEN[@]}" --openwolf "$OWMODE" --via get.sh
+else
+  SCAN=""
+  for id in "${CHOSEN[@]:-}"; do
+    [ -n "$id" ] || continue
+    echo "==> Installing $id"
+    claude plugin install "$id@god-mode"
+  done
+fi
 
-CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 mkdir -p "$CFG/god-mode"
 PREV=""
 if [ -f "$CFG/god-mode/setup.json" ]; then PREV="$( (grep -o '"gm-[a-z0-9-]*"' "$CFG/god-mode/setup.json" || true) | tr -d '"' | tr -s '[:space:]' ' ')"; fi
@@ -84,9 +103,10 @@ for id in $PREV "${CHOSEN[@]:-}"; do
   [ -n "$id" ] || continue
   case "$SEEN" in *" $id "*) ;; *) SEEN="$SEEN$id "; LIST="$LIST\"$id\"," ;; esac
 done
-OWMODE=auto; [ $OPENWOLF -eq 0 ] && OWMODE=off
+if [ -z "$SCAN" ]; then
 printf '{"version": "%s", "categories": [%s], "openwolf": "%s", "updated": "%s", "install": "get.sh"}\n' \
   "$VERSION" "${LIST%,}" "$OWMODE" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CFG/god-mode/setup.json"
+fi
 
 if [ $OPENWOLF -eq 1 ]; then
   PROJ="$(pwd)"

@@ -13,6 +13,8 @@ $Src = $PSScriptRoot
 $Dst = if ($env:CLAUDE_CONFIG_DIR) { $env:CLAUDE_CONFIG_DIR } else { Join-Path $HOME '.claude' }
 $Catalog = Get-Content (Join-Path $Src 'catalog.generated.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $Cats = @($Catalog.categories)
+$Scan = Join-Path $Src 'plugins/god-mode/skills/setup/scan.js'
+$Smart = (-not $Force) -and (Get-Command node -ErrorAction SilentlyContinue) -and (Test-Path $Scan)
 
 function Copy-Entry($from, $to) {
   if ((Test-Path $to) -and -not $Force) { Write-Host "  skip (exists): $to"; return }
@@ -37,11 +39,14 @@ else {
   Write-Host ""
   Write-Host "God Mode $($Catalog.version) - pick the categories you want (core $($Catalog.core.size) is always installed)" -ForegroundColor Cyan
   Write-Host ""
+  if ($Smart) { [Console]::OutputEncoding = [Text.Encoding]::UTF8; node $Scan list --source $Src }
+  else {
   for ($i = 0; $i -lt $Cats.Count; $i++) {
     $c = $Cats[$i]
     Write-Host ("  [{0}] {1}  ({2})" -f ($i + 1), $c.name, $c.size) -ForegroundColor Yellow
     Write-Host ("      {0}" -f $c.description)
     if ($c.extras) { Write-Host ("      + {0}" -f $c.extras) -ForegroundColor DarkGray }
+  }
   }
   Write-Host ""
   $ans = Read-Host "Type numbers separated by spaces or commas (e.g. 1 3 5), 'all', or press Enter for none"
@@ -61,12 +66,13 @@ Write-Host ("Installing core + {0} categor{1} ({2:N0} KB) into {3}" -f $Chosen.C
 # ---- install ----
 New-Item -ItemType Directory -Force (Join-Path $Dst 'skills'), (Join-Path $Dst 'agents') | Out-Null
 Install-Dir (Join-Path $Src 'plugins/god-mode')   # core: skills/god-mode, skills/setup
-foreach ($c in $Chosen) { Write-Host "- $($c.name)"; Install-Dir (Join-Path $Src "plugins/$($c.id)") }
+if (-not $Smart) { foreach ($c in $Chosen) { Write-Host "- $($c.name)"; Install-Dir (Join-Path $Src "plugins/$($c.id)") } }
 
 # ---- remember the choice (also stops the first-run prompt) ----
 $markDir = Join-Path $Dst 'god-mode'; New-Item -ItemType Directory -Force $markDir | Out-Null
 $mark = [ordered]@{ version = $Catalog.version; categories = @($Chosen.id); openwolf = $(if ($NoOpenWolf) { 'off' } else { 'auto' }); updated = (Get-Date).ToString('s'); install = 'manual' }
-$mark | ConvertTo-Json | Set-Content (Join-Path $markDir 'setup.json') -Encoding UTF8
+if ($Smart -and $Chosen.Count) { node $Scan apply @($Chosen.id) --copy-only --source $Src --via manual --openwolf $mark.openwolf }
+else { $mark | ConvertTo-Json | Set-Content (Join-Path $markDir 'setup.json') -Encoding UTF8 }
 
 # ---- OpenWolf (automatic) ----
 if (-not $NoOpenWolf) {

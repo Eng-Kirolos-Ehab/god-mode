@@ -64,6 +64,9 @@ def main() -> None:
     fresh = [c["id"] for c in cfg["categories"] if c.get("new_in") == version]
     notes = [version, " ".join(fresh)] + [f"- {n}" for n in cfg.get("whats_new", [])]
     (core / "whats-new.txt").write_text(chr(10).join(notes) + chr(10), encoding="utf-8", newline=chr(10))
+    # one scanner for both installers: the plugin copy is the source, the npm package gets the same file
+    scanner = (core / "skills" / "setup" / "scan.js").read_bytes().replace(b"\r\n", b"\n")
+    (ROOT / "npm" / "kermione" / "bin" / "scan.js").write_bytes(scanner)
     cats = []
     for c in cfg["categories"]:
         d = ROOT / "plugins" / c["id"]

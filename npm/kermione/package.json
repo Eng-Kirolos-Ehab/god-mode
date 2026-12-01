@@ -1,9 +1,9 @@
 {
   "name": "kermione",
-  "version": "2.1.0",
+  "version": "2.3.0",
   "description": "One-command installer for God Mode, the Claude Code plugin that routes each request to the right skill or agent under clear safety and token-saving rules. Choose only the categories you need.",
   "bin": { "kermione": "bin/kermi.js" },
-  "files": ["bin/kermi.js", "README.md", "LICENSE"],
+  "files": ["bin/kermi.js", "bin/scan.js", "README.md", "LICENSE"],
   "engines": { "node": ">=18" },
   "keywords": ["claude", "claude-code", "skills", "agents", "plugin", "god-mode", "kermi", "ai-agents", "installer", "arabic"],
   "homepage": "https://github.com/Eng-Kirolos-Ehab/god-mode",

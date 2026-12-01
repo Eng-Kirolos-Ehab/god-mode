@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // God Mode installer for Claude Code.   npx kermione@godmode
-// Adds the God Mode marketplace, installs the core plugin, lets you pick categories
-// (multi-select, with a description and size for each), installs them, and sets up OpenWolf
-// in the current git project. No dependencies. It only runs `claude plugin ...` and `npx openwolf`.
+// Adds the God Mode marketplace, installs the core plugin, checks which skills this computer already has,
+// lets you pick categories (green dot = you have it, red = missing), installs only what is missing in one go,
+// and sets up OpenWolf in the current git project. No dependencies. It runs `claude plugin ...`, copies
+// missing skills when a category is only partly installed, and runs `npx openwolf`.
 //
-// Options: --all | --categories gm-career,gm-video | --no-openwolf | --help
+// Options: --all | --categories gm-career,gm-video | --scan | --no-openwolf | --help
 'use strict';
 
 const { spawnSync } = require('child_process');
@@ -12,6 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const readline = require('readline');
+const scan = require('./scan.js');
 
 const REPO = 'Eng-Kirolos-Ehab/god-mode';
 const SOURCE = process.env.GM_SOURCE || REPO;                                    // override for testing
@@ -23,11 +25,12 @@ const c = (code) => (s) => (process.stdout.isTTY ? `\x1b[${code}m${s}\x1b[0m` : 
 const bold = c('1'), dim = c('2'), cyan = c('36'), yellow = c('33'), green = c('32'), red = c('31');
 
 function parseArgs(argv) {
-  const o = { all: false, categories: null, openwolf: true, help: false };
+  const o = { all: false, categories: null, openwolf: true, help: false, scan: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--all') o.all = true;
     else if (a === '--no-openwolf') o.openwolf = false;
+    else if (a === '--scan') o.scan = true;
     else if (a === '--help' || a === '-h') o.help = true;
     else if (a === '--categories') o.categories = (argv[++i] || '').split(',').map((s) => s.trim()).filter(Boolean);
     else if (a.startsWith('--categories=')) o.categories = a.slice(13).split(',').map((s) => s.trim()).filter(Boolean);
@@ -59,29 +62,36 @@ async function loadCatalog() {
   return JSON.parse(fs.readFileSync(path.join(RAW, 'catalog.generated.json'), 'utf8'));
 }
 
-// Interactive multi-select: ↑/↓ move, space toggles, a = all, enter confirms.
-function pickInteractive(cats, already) {
+// Interactive multi-select: ↑/↓ move, space toggles, a = all, enter installs everything picked.
+const visible = (s) => s.replace(/\x1b\[[0-9;]*m/g, '').length;
+const clip = (s, n) => (s.length > n ? `${s.slice(0, Math.max(0, n - 1))}…` : s);
+function pickInteractive(planned) {
   return new Promise((resolve) => {
-    const sel = cats.map((x) => already.has(x.id));
+    const sel = planned.map(() => false);
     let cur = 0, lines = 0;
     const out = process.stdout;
     const draw = () => {
+      const width = Math.max(40, out.columns || 80);
       if (lines) out.write(`\x1b[${lines}A\x1b[0J`);
-      const rows = [bold('Pick the categories you want') + dim('  (↑/↓ move · space select · a all · enter done)'), ''];
-      cats.forEach((x, i) => {
+      const rows = [bold('Pick the categories you want') + dim('  (↑/↓ move · space select · a all · enter install)'),
+        `${green('●')} ${dim('you have it')}   ${red('●')} ${dim('missing')}`, ''];
+      planned.forEach((x, i) => {
         const box = sel[i] ? green('[x]') : '[ ]';
         const ptr = i === cur ? cyan('›') : ' ';
-        const tag = already.has(x.id) ? dim(' (installed)') : '';
+        const tag = x.have === x.total ? green(' all here') : dim(` ${x.have}/${x.total} here`);
         rows.push(`${ptr} ${box} ${bold(x.name)} ${yellow(x.size)}${tag}`);
         if (i === cur) {
-          rows.push(`      ${x.description}`);
-          if (x.extras) rows.push(dim(`      + ${x.extras}`));
+          rows.push(`      ${clip(x.description, width - 7)}`);
+          x.items.forEach((it) => rows.push(`      ${it.have ? green('●') : red('●')} ${it.name} ${dim(clip(it.have ? `· in ${it.where.join(', ')}` : `· ${it.type}`, width - 12 - it.name.length))}`));
+          if (x.extras) rows.push(dim(`      + ${clip(x.extras, width - 9)}`));
         }
       });
-      const total = cats.reduce((s, x, i) => s + (sel[i] ? x.bytes : 0), 0);
-      rows.push('', dim(`Selected: ${sel.filter(Boolean).length} · ${(total / 1024).toFixed(0)} KB`));
+      const picked = planned.filter((_, i) => sel[i]);
+      const add = picked.reduce((s, x) => s + (x.action === 'installed' ? 0 : x.total - x.have), 0);
+      const skip = picked.reduce((s, x) => s + (x.action === 'installed' ? x.total : x.have), 0);
+      rows.push('', dim(`Selected: ${picked.length} · will add ${add} · skip ${skip} you already have`));
       out.write(rows.join('\n') + '\n');
-      lines = rows.length;
+      lines = rows.reduce((n, r) => n + Math.max(1, Math.ceil(visible(r) / width)), 0);
     };
     readline.emitKeypressEvents(process.stdin);
     process.stdin.setRawMode(true);
@@ -89,15 +99,15 @@ function pickInteractive(cats, already) {
     const onKey = (_s, key) => {
       if (!key) return;
       if (key.ctrl && key.name === 'c') { process.stdin.setRawMode(false); out.write('\n'); process.exit(130); }
-      if (key.name === 'up') cur = (cur - 1 + cats.length) % cats.length;
-      else if (key.name === 'down') cur = (cur + 1) % cats.length;
+      if (key.name === 'up') cur = (cur - 1 + planned.length) % planned.length;
+      else if (key.name === 'down') cur = (cur + 1) % planned.length;
       else if (key.name === 'space') sel[cur] = !sel[cur];
       else if (key.name === 'a') { const all = sel.every(Boolean); sel.fill(!all); }
       else if (key.name === 'return' || key.name === 'enter') {
         process.stdin.removeListener('keypress', onKey);
         process.stdin.setRawMode(false);
         process.stdin.pause();
-        return resolve(cats.filter((_, i) => sel[i]).map((x) => x.id));
+        return resolve(planned.filter((_, i) => sel[i]).map((x) => x.id));
       }
       draw();
     };
@@ -106,43 +116,32 @@ function pickInteractive(cats, already) {
   });
 }
 
-// Fallback when there is no interactive terminal: numbered list, read one line.
-function pickByNumbers(cats) {
-  cats.forEach((x, i) => {
-    console.log(`  [${i + 1}] ${bold(x.name)}  ${yellow(x.size)}`);
-    console.log(`      ${x.description}`);
-    if (x.extras) console.log(dim(`      + ${x.extras}`));
-  });
+// Fallback when there is no interactive terminal: the full list with dots, then one line of numbers.
+function pickByNumbers(planned) {
+  console.log(scan.formatList(planned));
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
     rl.question("Numbers separated by spaces (e.g. 1 3 5), 'all', or Enter for none: ", (ans) => {
       rl.close();
       ans = (ans || '').trim();
-      if (ans === 'all') return resolve(cats.map((x) => x.id));
+      if (ans === 'all') return resolve(planned.map((x) => x.id));
       const ids = [];
       for (const n of ans.split(/[\s,]+/).filter(Boolean)) {
         const k = Number(n);
-        if (!Number.isInteger(k) || k < 1 || k > cats.length) { console.error(red(`Out of range: ${n}`)); process.exit(2); }
-        if (!ids.includes(cats[k - 1].id)) ids.push(cats[k - 1].id);
+        if (!Number.isInteger(k) || k < 1 || k > planned.length) { console.error(red(`Out of range: ${n}`)); process.exit(2); }
+        if (!ids.includes(planned[k - 1].id)) ids.push(planned[k - 1].id);
       }
       resolve(ids);
     });
   });
 }
 
-function configDir() {
-  return process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), '.claude');
-}
-
-function readMark() {
-  try { return JSON.parse(fs.readFileSync(path.join(configDir(), 'god-mode', 'setup.json'), 'utf8')); } catch { return null; }
-}
-
 async function main() {
   const opt = parseArgs(process.argv.slice(2));
   if (opt.help) {
-    console.log('npx kermione@godmode [--all | --categories gm-career,gm-video] [--no-openwolf]');
-    console.log('Installs God Mode for Claude Code: core + the categories you pick + OpenWolf.');
+    console.log('npx kermione@godmode [--all | --categories gm-career,gm-video] [--scan] [--no-openwolf]');
+    console.log('Installs God Mode for Claude Code: core + the missing skills of the categories you pick + OpenWolf.');
+    console.log('--scan only shows which skills you already have (green) and which are missing (red).');
     return;
   }
   console.log(bold(cyan('\n  God Mode for Claude Code')) + dim('  · by Kermi\n'));
@@ -159,10 +158,12 @@ async function main() {
   console.log(cyan('==> Installing the core (router, rules, setup)'));
   if (!run('claude', ['plugin', 'install', `god-mode@${MARKET}`])) { console.error(red('Installing the core failed.')); process.exit(1); }
 
-  const cat = await loadCatalog();
+  // the marketplace copy on disk has the files; the download is a fallback for the list only
+  const cat = scan.loadCatalog({ source: fs.existsSync(RAW) ? RAW : undefined }) || (await loadCatalog());
   const cats = cat.categories;
-  const prev = readMark();
-  const already = new Set((prev && prev.categories) || []);
+  const planned = scan.plan(cat, scan.inventory(), []);
+
+  if (opt.scan) { console.log(scan.formatList(planned)); return; }
 
   let chosen;
   if (opt.all) chosen = cats.map((x) => x.id);
@@ -173,20 +174,19 @@ async function main() {
   } else {
     console.log('');
     console.log(dim(`God Mode ${cat.version} · core ${cat.core.size} is always installed`));
-    chosen = process.stdin.isTTY && process.stdout.isTTY ? await pickInteractive(cats, already) : await pickByNumbers(cats);
+    chosen = process.stdin.isTTY && process.stdout.isTTY ? await pickInteractive(planned) : await pickByNumbers(planned);
   }
 
-  for (const id of chosen) {
-    if (already.has(id)) continue;
-    console.log(cyan(`==> Installing ${id}`));
-    run('claude', ['plugin', 'install', `${id}@${MARKET}`]);
+  const picked = planned.filter((x) => chosen.includes(x.id));
+  if (picked.length) {
+    console.log(cyan(`\n==> Installing ${picked.length} categor${picked.length === 1 ? 'y' : 'ies'}, only what is missing`));
+    console.log(scan.formatPlan(picked));
   }
-
-  const all = [...new Set([...(prev && prev.categories) || [], ...chosen])];
-  fs.mkdirSync(path.join(configDir(), 'god-mode'), { recursive: true });
-  fs.writeFileSync(path.join(configDir(), 'god-mode', 'setup.json'), JSON.stringify({
-    version: cat.version, categories: all, openwolf: opt.openwolf ? 'auto' : 'off', updated: new Date().toISOString(), install: 'npx kermione@godmode',
-  }, null, 2) + '\n');
+  const results = scan.apply(cat, picked, {
+    openwolf: opt.openwolf ? 'auto' : 'off', via: 'npx kermione@godmode',
+    install: (id) => ({ ok: run('claude', ['plugin', 'install', `${id}@${MARKET}`]), detail: '' }),
+  });
+  if (results.length) console.log(`\n${scan.formatResults(results)}`);
 
   if (opt.openwolf) {
     const proj = process.cwd();
@@ -202,7 +202,7 @@ async function main() {
     }
   }
 
-  console.log(green(`\nDone. ${chosen.length ? `Installed: ${chosen.join(', ')}. ` : ''}Restart Claude Code, then type /god-mode <task>.`));
+  console.log(green('\nDone. Restart Claude Code, then type /god-mode <task>.'));
   console.log(dim('Change categories any time: /god-mode:setup inside Claude Code, or run npx kermione@godmode again.'));
 }
 
